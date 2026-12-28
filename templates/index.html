@@ -4,7 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Repo Health Checker</title>
+  <meta
+    name="description"
+    content="Paste a public GitHub repository and find out whether it is a good place for your first open source contribution."
+  />
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </head>
 <body>
   <main class="container">
@@ -12,15 +17,151 @@
       <p class="eyebrow">Beginner's Open Source Guide</p>
       <h1>Repo Health Checker</h1>
       <p class="tagline">
-        Paste a public GitHub repository. Find out if it is a good place for
-        your first contribution.
+        Paste a public GitHub repository. In a few seconds, find out if it is a
+        good place for your first open source contribution &mdash; and what to
+        do first.
       </p>
     </header>
 
-    <section class="placeholder-card">
-      <h2>Dashboard coming soon</h2>
-      <p>The project skeleton is running. The health checks are next.</p>
+    <section class="card search-card" aria-labelledby="search-heading">
+      <h2 id="search-heading" class="sr-only">Check a repository</h2>
+      <form id="search-form" class="search-form" novalidate>
+        <label for="repo-input">Public GitHub repository</label>
+        <div class="search-row">
+          <input
+            id="repo-input"
+            name="repo"
+            type="text"
+            inputmode="url"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            placeholder="https://github.com/pallets/flask or pallets/flask"
+            aria-describedby="search-hint"
+            value="{{ request.args.get('repo', '') }}"
+          />
+          <button id="check-button" type="submit" class="btn btn-primary">
+            Check health
+          </button>
+        </div>
+        <p id="search-hint" class="hint">
+          Paste a full link or just <code>owner/repo</code>. Only public
+          repositories can be checked.
+        </p>
+      </form>
+
+      <div class="examples" aria-label="Example repositories">
+        <span class="examples-label">Try an example:</span>
+        <div class="chip-row">
+          <button type="button" class="chip" data-repo="pallets/flask">
+            pallets/flask
+          </button>
+          <button type="button" class="chip" data-repo="zulip/zulip">
+            zulip/zulip
+          </button>
+          <button
+            type="button"
+            class="chip"
+            data-repo="firstcontributions/first-contributions"
+          >
+            firstcontributions/first-contributions
+          </button>
+          <button type="button" class="chip" data-repo="atom/atom">
+            atom/atom (archived)
+          </button>
+        </div>
+      </div>
     </section>
+
+    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+    <div id="error" class="error-box" role="alert" hidden></div>
+
+    <section id="results" class="results" aria-label="Repository report" hidden>
+      <article class="card report-card">
+        <div id="archived-banner" class="archived-banner" hidden>
+          This repository is archived (read-only). You can still read the code
+          to learn, but you cannot open issues or pull requests.
+        </div>
+
+        <div class="report-top">
+          <div class="report-title">
+            <p class="report-kicker">Beginner-readiness report</p>
+            <h2 class="repo-heading">
+              <a id="repo-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+            </h2>
+            <p id="repo-description" class="repo-description"></p>
+            <ul id="repo-meta" class="repo-meta" aria-label="Repository facts"></ul>
+          </div>
+
+          <div class="score-box">
+            <div
+              id="score-ring"
+              class="score-ring"
+              role="img"
+              aria-label="Score"
+            >
+              <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="ring-track" cx="60" cy="60" r="52"></circle>
+                <circle id="ring-value" class="ring-value" cx="60" cy="60" r="52"></circle>
+              </svg>
+              <span class="score-text">
+                <span id="score-value">0</span>
+                <span class="score-max">out of 100</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div id="verdict" class="verdict">
+          <div class="verdict-head">
+            <span class="verdict-kicker">Verdict</span>
+            <span id="verdict-label" class="verdict-label"></span>
+          </div>
+          <p id="verdict-summary" class="verdict-summary"></p>
+        </div>
+
+        <div class="report-actions">
+          <button id="refresh-button" type="button" class="btn btn-secondary">
+            Check again (fresh data)
+          </button>
+          <span id="freshness" class="freshness"></span>
+        </div>
+      </article>
+
+      <section class="card" aria-labelledby="categories-heading">
+        <h3 id="categories-heading" class="section-title">Scores by area</h3>
+        <p class="section-subtitle">
+          Each area counts a different amount toward the total score.
+        </p>
+        <div id="category-grid" class="category-grid"></div>
+      </section>
+
+      <section class="card" aria-labelledby="checks-heading">
+        <h3 id="checks-heading" class="section-title">Full checklist</h3>
+        <p class="section-subtitle">
+          Every check is a simple rule, so you can see exactly why the score is
+          what it is.
+        </p>
+        <div id="checks-container" class="checks"></div>
+      </section>
+
+      <section class="card" aria-labelledby="steps-heading">
+        <h3 id="steps-heading" class="section-title">Your first steps</h3>
+        <p class="section-subtitle">
+          A suggested path from &ldquo;I found this repo&rdquo; to &ldquo;I made
+          my first contribution&rdquo;.
+        </p>
+        <ol id="steps-list" class="steps"></ol>
+      </section>
+    </section>
+
+    <footer class="footer">
+      <p>
+        Built for the SOSC Round 2 challenge. Reports use public GitHub data
+        only. The checks are simple, transparent rules &mdash; not an official
+        GitHub rating.
+      </p>
+    </footer>
   </main>
 </body>
 </html>

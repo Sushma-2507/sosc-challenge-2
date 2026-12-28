@@ -59,6 +59,26 @@ def test_home_page_loads(client):
     assert b"Repo Health Checker" in response.data
 
 
+def test_home_page_contains_dashboard_hooks(client):
+    html = client.get("/").get_data(as_text=True)
+    for marker in (
+        'id="search-form"',
+        'id="repo-input"',
+        'id="results"',
+        'id="score-ring"',
+        'id="steps-list"',
+        "/static/app.js",
+        "/static/style.css",
+    ):
+        assert marker in html, marker
+
+
+def test_home_page_prefills_repo_query_safely(client):
+    html = client.get("/?repo=<script>alert(1)</script>").get_data(as_text=True)
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+    assert "<script>alert(1)</script>" not in html
+
+
 # ---------------------------------------------------------------------------
 # Successful analysis
 # ---------------------------------------------------------------------------
