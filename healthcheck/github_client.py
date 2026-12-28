@@ -94,7 +94,7 @@ def parse_repo_input(raw: str) -> tuple[str, str]:
 
     if len(parts) < 2:
         raise InvalidRepoError(
-            "That link is missing a repository name. It should look like "
+            "That doesn't look like a GitHub repository link. It should look like "
             "https://github.com/owner/repo"
         )
 
