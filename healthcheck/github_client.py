@@ -11,7 +11,7 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import requests
 
@@ -155,17 +155,41 @@ class GitHubClient:
             headers["Authorization"] = f"Bearer {token}"
         self.session.headers.update(headers)
 
-    def _get(self, path: str, params: dict[str, Any] | None = None) -> requests.Response:
+    def _get(
+        self,
+        path: str,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+        allow_statuses: tuple[int, ...] = (),
+    ) -> requests.Response | None:
+        """GET a GitHub API path.
+
+        Returns None when the status code is listed in ``allow_statuses``
+        (for example 404 for a missing README). Every other error status is
+        converted into a friendly GitHubError.
+        """
         try:
             response = self.session.get(
-                f"{API_BASE}{path}", params=params, timeout=self.timeout
+                f"{API_BASE}{path}",
+                params=params,
+                headers=headers,
+                timeout=self.timeout,
             )
         except requests.RequestException as exc:
             raise GitHubUnavailableError(
                 "Couldn't reach GitHub. Check your internet connection and try again."
             ) from exc
+        if response.status_code in allow_statuses:
+            return None
         self._raise_for_status(response)
         return response
+
+    @staticmethod
+    def _json(response: requests.Response) -> Any:
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise GitHubError("GitHub returned an unexpected response.") from exc
 
     @staticmethod
     def _raise_for_status(response: requests.Response) -> None:
@@ -192,10 +216,67 @@ class GitHubClient:
     def get_repo(self, owner: str, repo: str) -> dict[str, Any]:
         """Return GitHub's metadata dictionary for a public repository."""
         response = self._get(f"/repos/{owner}/{repo}")
-        try:
-            data = response.json()
-        except ValueError as exc:
-            raise GitHubError("GitHub returned an unexpected response.") from exc
+        assert response is not None
+        data = self._json(response)
         if not isinstance(data, dict):
             raise GitHubError("GitHub returned an unexpected response.")
         return data
+
+    def get_readme(self, owner: str, repo: str) -> str | None:
+        """Return the raw README text, or None if the repository has no README."""
+        response = self._get(
+            f"/repos/{owner}/{repo}/readme",
+            headers={"Accept": "application/vnd.github.raw+json"},
+            allow_statuses=(404,),
+        )
+        if response is None:
+            return None
+        return response.text
+
+    def get_tree(self, owner: str, repo: str, ref: str) -> dict[str, Any] | None:
+        """Return GitHub's recursive file tree for a branch, or None if unavailable."""
+        response = self._get(
+            f"/repos/{owner}/{repo}/git/trees/{quote(ref, safe='')}",
+            params={"recursive": "1"},
+            allow_statuses=(404, 409),
+        )
+        if response is None:
+            return None
+        data = self._json(response)
+        if not isinstance(data, dict):
+            raise GitHubError("GitHub returned an unexpected response.")
+        return data
+
+    def get_open_issues(self, owner: str, repo: str) -> list[dict[str, Any]]:
+        """Return up to 100 open issues, most recently updated first."""
+        response = self._get(
+            f"/repos/{owner}/{repo}/issues",
+            params={
+                "state": "open",
+                "sort": "updated",
+                "direction": "desc",
+                "per_page": 100,
+            },
+        )
+        assert response is not None
+        data = self._json(response)
+        if not isinstance(data, list):
+            raise GitHubError("GitHub returned an unexpected response.")
+        return [item for item in data if isinstance(item, dict)]
+
+    def get_recent_commits(
+        self, owner: str, repo: str, since: datetime
+    ) -> list[dict[str, Any]]:
+        """Return up to 100 commits on the default branch since a given time."""
+        since_text = since.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        response = self._get(
+            f"/repos/{owner}/{repo}/commits",
+            params={"since": since_text, "per_page": 100},
+            allow_statuses=(404, 409),
+        )
+        if response is None:
+            return []
+        data = self._json(response)
+        if not isinstance(data, list):
+            raise GitHubError("GitHub returned an unexpected response.")
+        return [item for item in data if isinstance(item, dict)]

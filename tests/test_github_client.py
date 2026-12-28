@@ -77,10 +77,11 @@ def test_parse_repo_input_rejects_invalid(raw):
 
 
 class FakeResponse:
-    def __init__(self, status_code=200, payload=None, headers=None):
+    def __init__(self, status_code=200, payload=None, headers=None, text=""):
         self.status_code = status_code
         self._payload = {} if payload is None else payload
         self.headers = headers or {}
+        self.text = text
 
     def json(self):
         if isinstance(self._payload, Exception):
@@ -95,8 +96,10 @@ class FakeSession:
         self.error = error
         self.calls = []
 
-    def get(self, url, params=None, timeout=None):
-        self.calls.append({"url": url, "params": params, "timeout": timeout})
+    def get(self, url, params=None, timeout=None, headers=None):
+        self.calls.append(
+            {"url": url, "params": params, "timeout": timeout, "headers": headers}
+        )
         if self.error is not None:
             raise self.error
         return self.response
@@ -207,3 +210,85 @@ def test_invalid_json_becomes_friendly_error():
     client, _ = make_client(FakeResponse(200, ValueError("not json")))
     with pytest.raises(GitHubError, match="unexpected response"):
         client.get_repo("pallets", "flask")
+
+
+# ---------------------------------------------------------------------------
+# README, tree, issues and commits endpoints
+# ---------------------------------------------------------------------------
+
+
+def test_get_readme_requests_raw_markdown():
+    client, session = make_client(FakeResponse(200, text="# Flask\nHello"))
+
+    assert client.get_readme("pallets", "flask") == "# Flask\nHello"
+
+    call = session.calls[0]
+    assert call["url"] == "https://api.github.com/repos/pallets/flask/readme"
+    assert call["headers"]["Accept"] == "application/vnd.github.raw+json"
+
+
+def test_get_readme_missing_returns_none():
+    client, _ = make_client(FakeResponse(404, {"message": "Not Found"}))
+    assert client.get_readme("pallets", "flask") is None
+
+
+def test_get_tree_requests_recursive_tree():
+    tree = {
+        "sha": "abc",
+        "truncated": False,
+        "tree": [{"path": "README.md", "type": "blob"}],
+    }
+    client, session = make_client(FakeResponse(200, tree))
+
+    assert client.get_tree("pallets", "flask", "main") == tree
+
+    call = session.calls[0]
+    assert call["url"] == "https://api.github.com/repos/pallets/flask/git/trees/main"
+    assert call["params"] == {"recursive": "1"}
+
+
+def test_get_tree_on_empty_repo_returns_none():
+    client, _ = make_client(
+        FakeResponse(409, {"message": "Git Repository is empty."})
+    )
+    assert client.get_tree("pallets", "flask", "main") is None
+
+
+def test_get_open_issues_requests_latest_open_issues():
+    issues = [{"number": 1, "title": "Bug"}]
+    client, session = make_client(FakeResponse(200, issues))
+
+    assert client.get_open_issues("pallets", "flask") == issues
+
+    call = session.calls[0]
+    assert call["url"] == "https://api.github.com/repos/pallets/flask/issues"
+    assert call["params"]["state"] == "open"
+    assert call["params"]["sort"] == "updated"
+    assert call["params"]["per_page"] == 100
+
+
+def test_get_open_issues_unexpected_payload_is_friendly_error():
+    client, _ = make_client(FakeResponse(200, {"message": "oops"}))
+    with pytest.raises(GitHubError, match="unexpected response"):
+        client.get_open_issues("pallets", "flask")
+
+
+def test_get_recent_commits_sends_since_and_page_size():
+    since = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+    commits = [{"sha": "abc"}]
+    client, session = make_client(FakeResponse(200, commits))
+
+    assert client.get_recent_commits("pallets", "flask", since) == commits
+
+    call = session.calls[0]
+    assert call["url"] == "https://api.github.com/repos/pallets/flask/commits"
+    assert call["params"]["since"] == "2026-01-01T12:00:00Z"
+    assert call["params"]["per_page"] == 100
+
+
+def test_get_recent_commits_on_empty_repo_returns_empty_list():
+    since = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+    client, _ = make_client(
+        FakeResponse(409, {"message": "Git Repository is empty."})
+    )
+    assert client.get_recent_commits("pallets", "flask", since) == []
