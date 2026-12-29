@@ -39,6 +39,13 @@
   const checksContainer = document.getElementById("checks-container");
   const stepsList = document.getElementById("steps-list");
 
+  const aiButton = document.getElementById("ai-button");
+  const aiStatus = document.getElementById("ai-status");
+  const aiOutput = document.getElementById("ai-output");
+  const aiSummary = document.getElementById("ai-summary");
+  const aiMeta = document.getElementById("ai-meta");
+  const aiError = document.getElementById("ai-error");
+
   const chipButtons = Array.from(document.querySelectorAll(".chip[data-repo]"));
 
   // ---------------------------------------------------------------------
@@ -60,6 +67,7 @@
 
   let currentRepo = null; // full_name of the report on screen
   let activeController = null; // lets a new search cancel an older one
+  let aiController = null; // lets a new report cancel an older AI request
 
   /** Create an element with an optional class name and text. */
   function el(tag, className, text) {
@@ -280,6 +288,8 @@
   }
 
   function renderReport(report) {
+    resetAiPanel();
+
     const repo = report.repo || {};
     const verdict = report.verdict || {};
     const tone = TONES.includes(verdict.tone) ? verdict.tone : "ok";
@@ -355,6 +365,108 @@
       Array.isArray(report.checks) ? report.checks : []
     );
     renderSteps(Array.isArray(report.first_steps) ? report.first_steps : []);
+  }
+
+  // ---------------------------------------------------------------------
+  // Optional AI second opinion
+  // ---------------------------------------------------------------------
+
+  function showAiError(message) {
+    aiError.replaceChildren(
+      el("strong", null, "AI summary unavailable"),
+      el("p", null, message)
+    );
+    aiError.hidden = false;
+  }
+
+  /** Clear the AI card (called whenever a new report is drawn). */
+  function resetAiPanel() {
+    if (aiController) {
+      aiController.abort();
+      aiController = null;
+    }
+    if (!aiButton) return;
+    aiButton.disabled = false;
+    aiButton.textContent = "Get AI second opinion";
+    aiStatus.textContent = "";
+    aiError.replaceChildren();
+    aiError.hidden = true;
+    aiOutput.hidden = true;
+    aiSummary.textContent = "";
+    aiMeta.textContent = "";
+  }
+
+  async function requestAiSummary() {
+    if (!currentRepo) return;
+
+    if (aiController) aiController.abort();
+    const controller = new AbortController();
+    aiController = controller;
+
+    aiButton.disabled = true;
+    aiButton.textContent = "Asking the AI model...";
+    aiStatus.textContent = "This can take a few seconds.";
+    aiError.replaceChildren();
+    aiError.hidden = true;
+    aiOutput.hidden = true;
+
+    try {
+      const response = await fetch("/api/ai-summary", {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ repo: currentRepo }),
+      });
+
+      let data = null;
+      try {
+        data = await response.json();
+      } catch (_parseError) {
+        if (controller.signal.aborted) return;
+        data = null;
+      }
+      if (controller.signal.aborted) return;
+
+      if (!response.ok) {
+        const message =
+          data && typeof data.error === "string" && data.error
+            ? data.error
+            : "The AI summary could not be created. Please try again.";
+        showAiError(message);
+        return;
+      }
+
+      if (!data || typeof data.summary !== "string" || !data.summary.trim()) {
+        showAiError("The server returned an unexpected answer. Please try again.");
+        return;
+      }
+
+      const model =
+        typeof data.model === "string" && data.model.trim()
+          ? data.model.trim()
+          : "a free AI model";
+      aiSummary.textContent = data.summary.trim();
+      aiMeta.textContent =
+        `Written by ${model} from the report above. AI can make mistakes, ` +
+        "so treat the score and checklist as the reliable part.";
+      aiOutput.hidden = false;
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+      showAiError(
+        "Couldn't reach the server. Check that the app is still running, then try again."
+      );
+    } finally {
+      // Only the newest AI request may reset the button.
+      if (aiController === controller) {
+        aiController = null;
+        aiButton.disabled = false;
+        aiButton.textContent = "Get AI second opinion";
+        aiStatus.textContent = "";
+      }
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -472,6 +584,10 @@
   refreshButton.addEventListener("click", () => {
     if (currentRepo) analyze(currentRepo, { refresh: true });
   });
+
+  if (aiButton) {
+    aiButton.addEventListener("click", requestAiSummary);
+  }
 
   // A link like /?repo=pallets/flask can be shared and reloaded.
   const initialRepo = new URLSearchParams(window.location.search).get("repo");

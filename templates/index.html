@@ -188,6 +188,42 @@
         </p>
         <ol id="steps-list" class="steps"></ol>
       </section>
+
+      <section class="card ai-card" aria-labelledby="ai-heading">
+        <div class="ai-heading-row">
+          <h3 id="ai-heading" class="section-title">AI second opinion</h3>
+          <span class="ai-badge">Optional</span>
+        </div>
+        <p class="section-subtitle">
+          Ask a free open-source AI model to sum up this report in plain words.
+          It reads the findings above and never changes the score or verdict.
+        </p>
+        <div class="ai-actions">
+          <button
+            id="ai-button"
+            type="button"
+            class="btn btn-secondary"
+            {% if not ai_enabled %}hidden{% endif %}
+          >
+            Get AI second opinion
+          </button>
+          <span id="ai-status" class="ai-status" role="status" aria-live="polite"></span>
+        </div>
+        <p
+          id="ai-setup-note"
+          class="ai-setup-note"
+          {% if ai_enabled %}hidden{% endif %}
+        >
+          AI summary is off because <code>OPENROUTER_API_KEY</code> is not set.
+          Add your own free key to a <code>.env</code> file and restart the app
+          (the README shows how). Everything else on this page works without it.
+        </p>
+        <div id="ai-error" class="ai-error" role="alert" hidden></div>
+        <div id="ai-output" class="ai-output" hidden>
+          <p id="ai-summary" class="ai-summary"></p>
+          <p id="ai-meta" class="ai-meta"></p>
+        </div>
+      </section>
     </section>
 
     <footer class="footer">
