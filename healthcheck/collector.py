@@ -137,7 +137,12 @@ def collect_facts(
     use_cache: bool = True,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Gather all facts about a public repository in five API calls."""
+    """Gather all facts about a public repository in five API calls.
+
+    ``use_cache=False`` skips reading the cache and fetches fresh data, but the
+    fresh facts still replace the cached entry so later calls (including the
+    optional AI summary) see the same new snapshot instead of the older one.
+    """
     key = (owner.lower(), repo.lower())
     if now is None:
         now = datetime.now(timezone.utc)
@@ -173,7 +178,8 @@ def collect_facts(
         },
     }
 
-    if use_cache:
-        # Store a copy so callers cannot accidentally change cached facts.
-        _cache[key] = (time.monotonic() + CACHE_TTL_SECONDS, copy.deepcopy(facts))
+    # Always remember the newest facts: a fresh fetch (use_cache=False) should
+    # update the cache, not leave an older snapshot behind. Store a copy so
+    # callers cannot accidentally change cached facts.
+    _cache[key] = (time.monotonic() + CACHE_TTL_SECONDS, copy.deepcopy(facts))
     return facts

@@ -242,6 +242,19 @@ def test_cache_can_be_bypassed():
     assert len(client.calls) == 10
 
 
+def test_bypassing_cache_refreshes_the_cached_snapshot():
+    client = FakeClient()
+    later = NOW + timedelta(minutes=10)
+
+    first = collect_facts("octo", "demo", client, now=NOW)
+    fresh = collect_facts("octo", "demo", client, now=later, use_cache=False)
+    after = collect_facts("octo", "demo", client, now=NOW)
+
+    assert len(client.calls) == 10  # the third call was served from cache
+    assert fresh["fetched_at"] != first["fetched_at"]
+    assert after["fetched_at"] == fresh["fetched_at"]
+
+
 def test_cache_expires_after_ttl(monkeypatch):
     clock = {"now": 1000.0}
     monkeypatch.setattr(collector.time, "monotonic", lambda: clock["now"])
