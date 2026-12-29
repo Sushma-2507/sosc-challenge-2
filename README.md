@@ -55,9 +55,9 @@ A beginner can spend an hour reading a project only to discover there is no `goo
   - **Empty repositories** do not crash.
   - **Very large repositories** whose file list GitHub truncates get "couldn't check" warnings instead of unfair failures.
   - **Friendly errors** for invalid links, missing or private repositories, GitHub rate limits, and network problems.
-- **Caches results for 5 minutes** in memory, so checking the same repo again is instant and costs no extra API calls. The "Check again (fresh data)" button skips the cache.
+- **Caches results for 5 minutes** in memory, so checking the same repo again is instant and costs no extra API calls. The "Check again (fresh data)" button skips the cache, fetches new data, and refreshes the cache with it.
 - **Shareable URLs**: a report lives at `/?repo=owner/name`, so reloading or sending the link restores the same report.
-- **Optional AI second opinion**: with your own free OpenRouter key, a free open-weights model (default `google/gemma-4-26b-a4b-it:free`) reads the finished report and writes a short plain-English summary and one next step. It **never changes the score or verdict**, and the app works fully without it. Turn it on in [Optional: turn on the AI second opinion](#optional-turn-on-the-ai-second-opinion).
+- **Optional AI second opinion**: with your own free OpenRouter key, a free open-weights model (default `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`) reads the finished report and writes a short plain-English summary and one next step. It **never changes the score or verdict**, and the app works fully without it. Turn it on in [Optional: turn on the AI second opinion](#optional-turn-on-the-ai-second-opinion).
 - **Optional**: set a `GITHUB_TOKEN` environment variable to raise GitHub's request limit (see below).
 - No GitHub login, API key, or npm install is needed to try the core tool.
 
@@ -128,7 +128,7 @@ This installs Flask (web server), requests (GitHub API calls), python-dotenv (re
 python -m pytest -q
 ```
 
-The tests never touch GitHub or OpenRouter — they use fake API responses — so they work offline. The last line should report **all tests passed** (206 at the time of writing).
+The tests never touch GitHub or OpenRouter — they use fake API responses — so they work offline. The last line should report **all tests passed** (207 at the time of writing).
 
 ### Step 5 — Start the app
 
@@ -182,14 +182,18 @@ Everything above works without any AI key. This extra uses **your own free OpenR
    OPENROUTER_API_KEY=your_key_here
    ```
 
-   The default model is `google/gemma-4-26b-a4b-it:free`. To try another free model, uncomment the last line and set it:
+   The default model is `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`. To try another free model, uncomment the last line and set it:
 
    ```dotenv
    OPENROUTER_MODEL=some-other/model:free
    ```
 
 4. **Restart the app.** Press `Ctrl+C` in the terminal that is running the app, then run `python app.py` again. (`.env` is only read at startup.)
-5. **Use it.** Check a repository, scroll to **AI second opinion**, and click **Get AI second opinion**. The answer takes a few seconds and is cached for 1 hour for the same report snapshot.
+5. **Use it.** Check a repository, scroll to **AI second opinion**, and click **Get AI second opinion**. The answer usually arrives in 10–20 seconds (the default free model thinks before it answers) and is cached for 1 hour for the same report snapshot.
+
+![AI second opinion card with a real answer for pallets/flask](docs/screenshot-ai.png)
+
+*The optional AI second opinion card after a real answer from the free model. The key stays in your local `.env` and never appears in the page.*
 
 **Keep your key private.** `.env` is already listed in `.gitignore`, so git will not commit it. Never paste a key into chat, an issue, a screenshot, or the README. If you accidentally share one, delete it on OpenRouter and create a new key.
 
@@ -369,7 +373,7 @@ Response:
 ```json
 {
   "summary": "This project looks well maintained and has clear docs. The main gap is that no open issues are labeled for beginners, so open a friendly issue asking where to start. Next, read CONTRIBUTING.md and try running the tests.",
-  "model": "google/gemma-4-26b-a4b-it:free"
+  "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 }
 ```
 
@@ -396,7 +400,7 @@ API responses also send `Cache-Control: no-store`, so the browser never shows a 
 Without a token, GitHub allows **60 requests per hour per IP address**. Collecting one new repository takes **5 requests** (metadata, README, file tree, up to 100 open issues, up to 100 recent commits). That is about **12 fresh repositories per hour**.
 
 - Checking the same repository again within **5 minutes** uses the in-memory cache and costs **0** requests.
-- "Check again (fresh data)" specifically asks for fresh facts and costs 5 requests.
+- "Check again (fresh data)" specifically asks for fresh facts (5 requests) and replaces the cached snapshot with them, so later checks and the AI summary use the new data too.
 - Restarting the server clears the cache.
 
 To raise the limit to **5,000 requests per hour**, create a GitHub token (a classic token with no extra scopes, or a fine-grained token with public read-only access is enough for public repositories) and set it as an environment variable **for the terminal session** before starting the app.
@@ -486,16 +490,16 @@ The suite is fast, offline, and uses fake GitHub clients and a fake AI HTTP sess
 python -m pytest tests/test_checks.py -q
 ```
 
-What is covered (206 tests at the time of writing):
+What is covered (207 tests at the time of writing):
 
 - **`tests/test_github_client.py`** — link parsing (URLs, clone URLs, extra paths, invalid input), HTTP error mapping, the optional token header, readme/tree/issues/commits endpoints, rate-limit messages.
-- **`tests/test_collector.py`** — the 5-call collection, normalized facts, empty repositories, cache hits, TTL expiry, deep-copy safety.
+- **`tests/test_collector.py`** — the 5-call collection, normalized facts, empty repositories, cache hits, TTL expiry, deep-copy safety, and that a fresh fetch (`use_cache=False`) replaces the cached snapshot.
 - **`tests/test_checks.py`** — all 16 checks and their thresholds, label variants, incomplete/truncated file trees, archived and empty repositories.
 - **`tests/test_scoring.py`** — weight math, verdict thresholds, the "no starter issues" cap, archived override, first-step links and URL encoding.
 - **`tests/test_ai_summary.py`** — configuration check, the bounded payload (only failing checks, http(s) links only, length caps), prompt-safety wording, request shape and auth header, model override, answer cleanup, friendly error mapping (bad key, unknown model, rate limit, timeout, empty answer), 1-hour cache and eviction, and that the API key never appears in messages.
 - **`tests/test_app.py`** — page markup (including AI card states with and without a key), `?repo=` prefill escaping, `/api/analyze` success and `400/404/429/502/500` errors, refresh flag, `/api/ai-summary` success/`400/404/429/500`/`502`/`503`/`405`, ignoring browser-supplied report fields, `no-store` headers.
 
-During development, the dashboard was also checked in a real headless Chrome browser (desktop and 390px mobile layouts, chip clicks, refresh, URL sync, error states, the AI card in its off/on/error/success states) and with a deliberately hostile fake report to confirm nothing injected into the page could execute.
+During development, the dashboard was also checked in a real headless Chrome browser (desktop and 390px mobile layouts, chip clicks, refresh, URL sync, error states, the AI card in its off/on/error/success states) and with a deliberately hostile fake report to confirm nothing injected into the page could execute. The optional AI card was also exercised live against OpenRouter with a real key (the key itself was never printed or committed), and that live run uncovered two bugs that are now fixed: a model that spent the whole token budget on hidden reasoning before answering, and a refresh that left the older cached snapshot behind for the AI summary.
 
 ## Limitations and honest notes
 
@@ -507,7 +511,7 @@ During development, the dashboard was also checked in a real headless Chrome bro
 - **In-memory cache and development server.** Results reset when the server restarts, and Flask's built-in server is meant for local use, not for large public traffic. A public deployment would need a real WSGI server, a shared cache, and probably a GitHub token of its own.
 - **Not a security, license, or code-quality audit.** The license check only asks "did GitHub detect one?", and tests are detected by file names.
 - **GitHub data can be slightly out of date** because of GitHub's own caching.
-- **The AI second opinion is optional and can be wrong.** It rephrases the report; it does not verify the repository itself, and its answer should be read as a hint, not a fact. Free models change over time and have rate limits; the default model is `google/gemma-4-26b-a4b-it:free` and can be overridden with `OPENROUTER_MODEL` if it is retired or busy. When enabled, a bounded slice of the report (repository name, description, language, stars, score, verdict, area scores, checks that did not pass, and suggested steps with `http(s)` links only) is sent to OpenRouter and the chosen model provider. The AI cache is in memory and resets when the app restarts.
+- **The AI second opinion is optional and can be wrong.** It rephrases the report; it does not verify the repository itself, and its answer should be read as a hint, not a fact. Free models change over time and have rate limits; the default model is `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` and can be overridden with `OPENROUTER_MODEL` if it is retired, busy, or does not return an answer. When enabled, a bounded slice of the report (repository name, description, language, stars, score, verdict, area scores, checks that did not pass, and suggested steps with `http(s)` links only) is sent to OpenRouter and the chosen model provider. The AI cache is in memory and resets when the app restarts.
 
 ## How AI was used
 
@@ -516,4 +520,4 @@ This project was built in an AI-assisted pair-programming session using **DeepSe
 - **`AI-LOG.md`** — personal notes written by me **without AI** (including what worked, what did not, and my own decisions).
 - **`ai-session.md`** — an exported copy of the AI session, with personal details and any secrets redacted.
 
-At runtime, the **score, verdict, and checklist are rule-based** and do not call an AI model. The optional **AI second opinion** is a separate layer: it sends a small summary of the finished report to a free open-weights model through OpenRouter (`google/gemma-4-26b-a4b-it:free` by default) and shows the answer as plain text. It is off unless the person running the app adds their own key, and it never changes the score.
+At runtime, the **score, verdict, and checklist are rule-based** and do not call an AI model. The optional **AI second opinion** is a separate layer: it sends a small summary of the finished report to a free open-weights model through OpenRouter (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` by default) and shows the answer as plain text. It is off unless the person running the app adds their own key, and it never changes the score.

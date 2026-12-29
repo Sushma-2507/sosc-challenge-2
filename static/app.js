@@ -405,7 +405,7 @@
 
     aiButton.disabled = true;
     aiButton.textContent = "Asking the AI model...";
-    aiStatus.textContent = "This can take a few seconds.";
+    aiStatus.textContent = "This can take 10\u201320 seconds.";
     aiError.replaceChildren();
     aiError.hidden = true;
     aiOutput.hidden = true;

@@ -22,10 +22,15 @@ import requests
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
-# A free, open-weights model on OpenRouter. Free models come and go, so it
-# can be overridden with the OPENROUTER_MODEL environment variable.
-DEFAULT_MODEL = "google/gemma-4-26b-a4b-it:free"
-DEFAULT_TIMEOUT = 30
+# A free, open-weights model on OpenRouter. Free models come and go (and some
+# are temporarily rate-limited by their provider), so it can be overridden
+# with the OPENROUTER_MODEL environment variable.
+# This is a reasoning model: it spends some of the token budget on hidden
+# reasoning before writing the answer, which is why MAX_TOKENS below is larger
+# than the roughly 90-word answer alone would need.
+DEFAULT_MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+DEFAULT_TIMEOUT = 45
+MAX_TOKENS = 1200
 MAX_SUMMARY_CHARS = 1200
 CACHE_TTL_SECONDS = 3600
 CACHE_LIMIT = 64
@@ -208,7 +213,7 @@ class OpenRouterClient:
         request_body = {
             "model": self.model,
             "messages": build_messages(report),
-            "max_tokens": 260,
+            "max_tokens": MAX_TOKENS,
             "temperature": 0.4,
         }
         headers = {

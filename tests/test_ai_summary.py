@@ -299,7 +299,7 @@ def test_summarize_sends_a_bounded_request_and_reads_the_answer(report):
 
     body = call["json"]
     assert body["model"] == DEFAULT_MODEL
-    assert body["max_tokens"] == 260
+    assert body["max_tokens"] == 1200
     assert body["temperature"] == 0.4
     assert [message["role"] for message in body["messages"]] == ["system", "user"]
     assert "octo/demo" in body["messages"][1]["content"]
