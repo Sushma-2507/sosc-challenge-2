@@ -18,6 +18,7 @@
   const statusBox = document.getElementById("status");
   const errorBox = document.getElementById("error");
   const resultsSection = document.getElementById("results");
+  const introSection = document.getElementById("intro");
 
   const archivedBanner = document.getElementById("archived-banner");
   const repoLink = document.getElementById("repo-link");
@@ -385,6 +386,7 @@
     // Hide an old report for a new repo, but keep it visible while refreshing.
     if (!(refresh && !resultsSection.hidden)) {
       resultsSection.hidden = true;
+      if (introSection) introSection.hidden = false;
     }
     hideError();
     setLoading(
@@ -429,6 +431,7 @@
       }
 
       renderReport(data);
+      if (introSection) introSection.hidden = true;
       resultsSection.hidden = false;
       currentRepo = data.repo.full_name || null;
       if (currentRepo) {

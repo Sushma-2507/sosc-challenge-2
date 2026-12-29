@@ -79,4 +79,6 @@ def analyze() -> Response | tuple[Response, int]:
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    # Debug mode is off by default. While developing locally, run
+    # `flask --app app run --debug` instead to get auto-reload.
+    app.run()

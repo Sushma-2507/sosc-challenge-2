@@ -65,10 +65,12 @@ def test_home_page_contains_dashboard_hooks(client):
         'id="search-form"',
         'id="repo-input"',
         'id="results"',
+        'id="intro"',
         'id="score-ring"',
         'id="steps-list"',
         "/static/app.js",
         "/static/style.css",
+        "/static/favicon.svg",
     ):
         assert marker in html, marker
 
