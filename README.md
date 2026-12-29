@@ -19,6 +19,8 @@ Built for the **SOSC Round 2 challenge** (theme: a small tool that makes open so
 - [The problem](#the-problem)
 - [What it does](#what-it-does)
 - [Run it on your computer (every step)](#run-it-on-your-computer-every-step)
+- [Optional: turn on the AI second opinion](#optional-turn-on-the-ai-second-opinion)
+- [Troubleshooting](#troubleshooting)
 - [What the checks are](#what-the-checks-are)
 - [How the score and verdict work](#how-the-score-and-verdict-work)
 - [Where "Your first steps" comes from](#where-your-first-steps-comes-from)
@@ -55,8 +57,9 @@ A beginner can spend an hour reading a project only to discover there is no `goo
   - **Friendly errors** for invalid links, missing or private repositories, GitHub rate limits, and network problems.
 - **Caches results for 5 minutes** in memory, so checking the same repo again is instant and costs no extra API calls. The "Check again (fresh data)" button skips the cache.
 - **Shareable URLs**: a report lives at `/?repo=owner/name`, so reloading or sending the link restores the same report.
+- **Optional AI second opinion**: with your own free OpenRouter key, a free open-weights model (default `google/gemma-4-26b-a4b-it:free`) reads the finished report and writes a short plain-English summary and one next step. It **never changes the score or verdict**, and the app works fully without it. Turn it on in [Optional: turn on the AI second opinion](#optional-turn-on-the-ai-second-opinion).
 - **Optional**: set a `GITHUB_TOKEN` environment variable to raise GitHub's request limit (see below).
-- No GitHub login, API key, or npm install is needed to try it.
+- No GitHub login, API key, or npm install is needed to try the core tool.
 
 ## Run it on your computer (every step)
 
@@ -117,7 +120,7 @@ When activation works, your prompt starts with `(.venv)`.
 python -m pip install -r requirements.txt
 ```
 
-This installs Flask (web server), requests (GitHub API calls), and pytest (tests).
+This installs Flask (web server), requests (GitHub API calls), python-dotenv (reads the optional `.env` file), and pytest (tests).
 
 ### Step 4 — Run the tests (optional, but a good check)
 
@@ -125,7 +128,7 @@ This installs Flask (web server), requests (GitHub API calls), and pytest (tests
 python -m pytest -q
 ```
 
-The tests never touch GitHub — they use fake API responses — so they work offline. The last line should report **all tests passed** (148 at the time of writing).
+The tests never touch GitHub or OpenRouter — they use fake API responses — so they work offline. The last line should report **all tests passed** (206 at the time of writing).
 
 ### Step 5 — Start the app
 
@@ -152,8 +155,47 @@ Keep this terminal window open while you use the app. **Stop the server** later 
    - `atom/atom` — archived ("Archived - read-only")
 4. Read the verdict and the **Full checklist**, then follow **Your first steps**.
 5. Click **Check again (fresh data)** to bypass the 5-minute cache and fetch new data from GitHub.
+6. At the bottom of the report, the **AI second opinion** card is optional — see the next section to turn it on.
 
-### Troubleshooting
+## Optional: turn on the AI second opinion
+
+Everything above works without any AI key. This extra uses **your own free OpenRouter key** and a free open-weights model to rephrase the report in plain English. When no key is configured, the AI card shows a short setup note instead of a button.
+
+1. **Get a free OpenRouter key.** Create an account at <https://openrouter.ai>, open <https://openrouter.ai/keys>, and create a key. Free models are listed at <https://openrouter.ai/models> (look for IDs ending in `:free`).
+2. **Create your local `.env` file** in the project folder (the same folder as `app.py`):
+
+   **Windows (PowerShell):**
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+   **macOS / Linux:**
+
+   ```bash
+   cp .env.example .env
+   ```
+
+3. **Paste your key into `.env`.** Open `.env` in any text editor and put your key right after the equals sign, with no spaces or quotes:
+
+   ```dotenv
+   OPENROUTER_API_KEY=your_key_here
+   ```
+
+   The default model is `google/gemma-4-26b-a4b-it:free`. To try another free model, uncomment the last line and set it:
+
+   ```dotenv
+   OPENROUTER_MODEL=some-other/model:free
+   ```
+
+4. **Restart the app.** Press `Ctrl+C` in the terminal that is running the app, then run `python app.py` again. (`.env` is only read at startup.)
+5. **Use it.** Check a repository, scroll to **AI second opinion**, and click **Get AI second opinion**. The answer takes a few seconds and is cached for 1 hour for the same report snapshot.
+
+**Keep your key private.** `.env` is already listed in `.gitignore`, so git will not commit it. Never paste a key into chat, an issue, a screenshot, or the README. If you accidentally share one, delete it on OpenRouter and create a new key.
+
+**What the AI actually receives:** only a small, length-limited summary of the report that was already computed — repository name, description, language, stars, score, verdict, area scores, checks that did not pass, and the suggested steps (with `http(s)` links only). The prompt tells the model to treat repository text as untrusted data. The AI's answer is shown as plain text, never as HTML, and it cannot change the score, verdict, or checklist. The AI feature is a bonus: if the key is missing, wrong, rate-limited, or the service is down, the page shows a friendly error and everything else keeps working.
+
+## Troubleshooting
 
 | Problem | What to try |
 | --- | --- |
@@ -163,6 +205,10 @@ Keep this terminal window open while you use the app. **Stop the server** later 
 | "GitHub's request limit was reached" | Wait until the time shown in the message, set a `GITHUB_TOKEN` (see below), or try later. Each new repo costs 5 of the 60 hourly requests. |
 | "Repository not found" | Check the spelling and make sure the repository is **public**. Private repositories are not supported. |
 | A big project says "Couldn't check..." | GitHub did not return the complete file list (the repository is very large). Those checks show a warning rather than failing the project. |
+| AI card says "AI summary is off because OPENROUTER_API_KEY is not set" | This is normal without a key. Follow [Optional: turn on the AI second opinion](#optional-turn-on-the-ai-second-opinion) and restart the app. |
+| "The AI service rejected the API key" | Check `.env` for extra spaces or quotes, make sure the key is active on OpenRouter, then restart the app. |
+| "The AI service is busy or its free request limit was reached" | Free models have their own rate limits. Wait a minute and try again, or set a different `OPENROUTER_MODEL` in `.env`. |
+| "The AI service could not find the model" | The model ID may be retired. Fix `OPENROUTER_MODEL` in `.env`, or remove that line to use the default, then restart. |
 
 ## What the checks are
 
@@ -298,6 +344,37 @@ The response is a JSON object shaped like this (shortened):
 
 `verdict.tone` is one of `good`, `ok`, `warn`, or `bad` and controls the colors in the UI.
 
+### `POST /api/ai-summary`
+
+Asks the optional AI model for a short second opinion on a report. It needs `OPENROUTER_API_KEY` to be configured; without a key the endpoint returns `503` and the core tool keeps working.
+
+Request body (JSON):
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `repo` | Yes | Repository in the same forgiving formats as the search box (`owner/repo`, a GitHub link, …) |
+
+The server **rebuilds the report itself** from GitHub facts before calling the model. Extra fields in the request body are ignored, so a browser cannot send a fake score to the AI. The model only receives a bounded slice of the report (see [what the AI receives](#optional-turn-on-the-ai-second-opinion)) and cannot change the score or verdict.
+
+Example:
+
+```bash
+curl -X POST http://127.0.0.1:5000/api/ai-summary \
+  -H "Content-Type: application/json" \
+  -d '{"repo": "pallets/flask"}'
+```
+
+Response:
+
+```json
+{
+  "summary": "This project looks well maintained and has clear docs. The main gap is that no open issues are labeled for beginners, so open a friendly issue asking where to start. Next, read CONTRIBUTING.md and try running the tests.",
+  "model": "google/gemma-4-26b-a4b-it:free"
+}
+```
+
+`summary` is plain text (at most 1,200 characters). Successful answers are cached for **1 hour** per repository snapshot: asking again while the underlying collected facts are unchanged returns the cached answer and costs no OpenRouter request.
+
 ### Errors
 
 Errors come back as `{"error": "a friendly sentence"}` with an HTTP status code:
@@ -308,6 +385,8 @@ Errors come back as `{"error": "a friendly sentence"}` with an HTTP status code:
 | `404` | Repository does not exist, is private, or was deleted | "Repository not found. Check the link, or it may be private or deleted." |
 | `429` | GitHub's request limit was reached | "GitHub's request limit was reached. Try again at 14:05." |
 | `502` | GitHub could not be reached or refused the request | "Couldn't reach GitHub. Please try again in a moment." |
+| `502` (from `/api/ai-summary`) | The AI service rejected the key, could not find the model, was rate-limited, timed out, or sent an unusable answer | "The AI service is busy or its free request limit was reached. Please wait a minute and try again." |
+| `503` | AI summary was requested, but no `OPENROUTER_API_KEY` is configured | "AI summary is not set up yet. Add OPENROUTER_API_KEY to a .env file (see the README) and restart the app." |
 | `500` | An unexpected bug on our side | "Something went wrong on our side. Please try again in a moment." (real details go only to the server log) |
 
 API responses also send `Cache-Control: no-store`, so the browser never shows a stale report; the in-memory collector cache is the one source of truth.
@@ -336,29 +415,35 @@ export GITHUB_TOKEN="your_token_here"
 python app.py
 ```
 
-Keep tokens private: never paste them into chats, commit them, or put them in the README. The variable is read from the environment; no `.env` file is needed. (`.env` is listed in `.gitignore` as an extra safety net.)
+Keep tokens private: never paste them into chats, commit them, or put them in the README. `GITHUB_TOKEN` is read from the environment; the `.env` file is used only for the optional AI settings (`OPENROUTER_API_KEY`, `OPENROUTER_MODEL`). `.env` is listed in `.gitignore` as a safety net.
+
+### OpenRouter (only for the AI summary)
+
+The AI summary uses your own OpenRouter key. Free models have their own per-minute and per-day request limits, which vary by model and account, so the app shows a friendly "busy or limit reached" message if one is hit. Successful AI answers are cached for **1 hour** per report snapshot, so asking again on the same report is instant and free. Restarting the app clears both caches (GitHub facts: 5 minutes; AI answers: 1 hour). The `GITHUB_TOKEN` and `OPENROUTER_API_KEY` are separate: one never works for the other.
 
 ## Project structure
 
 ```text
 sosc-challenge-2/
-├── app.py                    Flask app: page route and /api/analyze
+├── app.py                    Flask app: page route, /api/analyze, /api/ai-summary
 ├── healthcheck/
 │   ├── __init__.py
 │   ├── github_client.py      GitHub REST calls, link parsing, friendly errors
 │   ├── collector.py          5 API calls, normalized facts, 5-minute cache
 │   ├── checks.py             16 rule-based checks in 3 categories
-│   └── scoring.py            scores, verdicts, first steps, final report
+│   ├── scoring.py            scores, verdicts, first steps, final report
+│   └── ai_summary.py         optional OpenRouter second opinion + 1-hour cache
 ├── templates/
 │   └── index.html            dashboard markup
 ├── static/
 │   ├── style.css             responsive styles
-│   ├── app.js                calls the API and renders the report safely
+│   ├── app.js                calls the APIs and renders everything safely
 │   └── favicon.svg
 ├── tests/                    offline pytest suite
 ├── docs/                     README screenshots
 ├── requirements.txt
-├── .gitignore
+├── .env.example              copy to .env to enable the optional AI summary
+├── .gitignore                ignores .env and other local files
 └── README.md
 ```
 
@@ -372,14 +457,22 @@ app.py (Flask route) ──► parse input ──► collector.collect_facts ─
                                               │                         │
                                     github_client.py           checks.run_checks
                                    (5 GitHub API calls)        (16 checks + weights)
+
+Optional AI second opinion:
+Browser ──POST /api/ai-summary {"repo": ...}──► app.py ──► collect + build_report (above)
+                                                             └──► ai_summary.summarize_report
+                                                                    │  1-hour cache
+                                                                    ▼
+                                                          OpenRouter chat completions (free model)
 ```
 
 A few design choices worth knowing:
 
 - **The collector, checks, and scoring never import Flask.** They are plain Python functions that can be tested without a browser or a server.
 - **The frontend never uses `innerHTML`.** Everything that comes from GitHub (descriptions, issue titles, check messages) is inserted with `textContent`, and links are only rendered if they are `http(s)`. A hostile repo name or issue title is shown as harmless text.
-- **Old requests are cancelled** with `AbortController` when a new search starts, so a slow earlier answer cannot overwrite a newer report.
+- **Old requests are cancelled** with `AbortController` when a new search starts, so a slow earlier answer cannot overwrite a newer report (the same goes for the AI request when a new report is drawn).
 - **The date "days ago" calculations use the collection time** stored in the facts, not the current clock, so results are reproducible and easy to test.
+- **The AI is a separate, optional layer.** It receives only a length-limited slice of an already-finished report, its answer is displayed with `textContent`, and its cache key includes `fetched_at` so a fresh report never reuses an old summary.
 
 ## Tests
 
@@ -387,21 +480,22 @@ A few design choices worth knowing:
 python -m pytest -q
 ```
 
-The suite is fast, offline, and uses fake GitHub clients/sessions — no network, no API keys needed. Run one file while working on it:
+The suite is fast, offline, and uses fake GitHub clients and a fake AI HTTP session — no network, no API keys needed. Run one file while working on it:
 
 ```bash
 python -m pytest tests/test_checks.py -q
 ```
 
-What is covered (148 tests at the time of writing):
+What is covered (206 tests at the time of writing):
 
 - **`tests/test_github_client.py`** — link parsing (URLs, clone URLs, extra paths, invalid input), HTTP error mapping, the optional token header, readme/tree/issues/commits endpoints, rate-limit messages.
 - **`tests/test_collector.py`** — the 5-call collection, normalized facts, empty repositories, cache hits, TTL expiry, deep-copy safety.
 - **`tests/test_checks.py`** — all 16 checks and their thresholds, label variants, incomplete/truncated file trees, archived and empty repositories.
 - **`tests/test_scoring.py`** — weight math, verdict thresholds, the "no starter issues" cap, archived override, first-step links and URL encoding.
-- **`tests/test_app.py`** — page markup, `?repo=` prefill escaping, `/api/analyze` success and `400/404/429/502/500` errors, cache refresh flag, `no-store` header.
+- **`tests/test_ai_summary.py`** — configuration check, the bounded payload (only failing checks, http(s) links only, length caps), prompt-safety wording, request shape and auth header, model override, answer cleanup, friendly error mapping (bad key, unknown model, rate limit, timeout, empty answer), 1-hour cache and eviction, and that the API key never appears in messages.
+- **`tests/test_app.py`** — page markup (including AI card states with and without a key), `?repo=` prefill escaping, `/api/analyze` success and `400/404/429/502/500` errors, refresh flag, `/api/ai-summary` success/`400/404/429/500`/`502`/`503`/`405`, ignoring browser-supplied report fields, `no-store` headers.
 
-During development, the dashboard was also checked in a real headless Chrome browser (desktop and 390px mobile layouts, chip clicks, refresh, URL sync, error states) and with a deliberately hostile fake report to confirm nothing injected into the page could execute.
+During development, the dashboard was also checked in a real headless Chrome browser (desktop and 390px mobile layouts, chip clicks, refresh, URL sync, error states, the AI card in its off/on/error/success states) and with a deliberately hostile fake report to confirm nothing injected into the page could execute.
 
 ## Limitations and honest notes
 
@@ -413,6 +507,7 @@ During development, the dashboard was also checked in a real headless Chrome bro
 - **In-memory cache and development server.** Results reset when the server restarts, and Flask's built-in server is meant for local use, not for large public traffic. A public deployment would need a real WSGI server, a shared cache, and probably a GitHub token of its own.
 - **Not a security, license, or code-quality audit.** The license check only asks "did GitHub detect one?", and tests are detected by file names.
 - **GitHub data can be slightly out of date** because of GitHub's own caching.
+- **The AI second opinion is optional and can be wrong.** It rephrases the report; it does not verify the repository itself, and its answer should be read as a hint, not a fact. Free models change over time and have rate limits; the default model is `google/gemma-4-26b-a4b-it:free` and can be overridden with `OPENROUTER_MODEL` if it is retired or busy. When enabled, a bounded slice of the report (repository name, description, language, stars, score, verdict, area scores, checks that did not pass, and suggested steps with `http(s)` links only) is sent to OpenRouter and the chosen model provider. The AI cache is in memory and resets when the app restarts.
 
 ## How AI was used
 
@@ -421,4 +516,4 @@ This project was built in an AI-assisted pair-programming session using **DeepSe
 - **`AI-LOG.md`** — personal notes written by me **without AI** (including what worked, what did not, and my own decisions).
 - **`ai-session.md`** — an exported copy of the AI session, with personal details and any secrets redacted.
 
-The scoring itself is rule-based and does not call an AI model at runtime.
+At runtime, the **score, verdict, and checklist are rule-based** and do not call an AI model. The optional **AI second opinion** is a separate layer: it sends a small summary of the finished report to a free open-weights model through OpenRouter (`google/gemma-4-26b-a4b-it:free` by default) and shows the answer as plain text. It is off unless the person running the app adds their own key, and it never changes the score.
